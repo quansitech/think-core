@@ -67,6 +67,10 @@ return array(
         'app_end'       =>  array(
             'Behavior\ShowPageTraceBehavior', // 页面Trace显示
         ),
+        //控制器方法开始执行之前，由 Think\Controller::__construct() 触发，所有控制器均会经过
+        'action_begin'  =>  array(
+            'Behavior\CoderBehavior', // 代码生成器下线检查
+        ),
         'view_parse'    =>  array(
             'Behavior\ParseTemplateBehavior', // 模板解析 支持PHP、内置模板引擎和第三方模板引擎
         ),
