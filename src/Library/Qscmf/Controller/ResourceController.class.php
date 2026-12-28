@@ -12,7 +12,7 @@ class ResourceController extends Controller{
             qs_exit('没有访问权限');
         }
 
-        if(!file_exists($file_path)){
+        if(!file_exists($file_path) || !isUploadPath($file_path)){
             qs_exit('资源不存在');
         }
 

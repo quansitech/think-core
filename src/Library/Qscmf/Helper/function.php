@@ -842,12 +842,62 @@ if(!function_exists('showImg')) {
 	}
 }
 
+if(!function_exists('isUploadPath')) {
+	/**
+	 * 判断 $file 是否位于允许下载的上传目录内。
+	 * 用 realpath 解析，避免 ../ 穿越以及符号链接逃逸。
+	 */
+	function isUploadPath($file, $roots = null)
+	{
+		if (!is_string($file) || $file === '') {
+			return false;
+		}
+
+		$real = realpath($file);
+		if ($real === false) {
+			return false;
+		}
+
+		if ($roots === null) {
+			$roots = array(
+				defined('UPLOAD_DIR') ? UPLOAD_DIR : (defined('WWW_DIR') ? WWW_DIR . DIRECTORY_SEPARATOR . 'Uploads' : ''),
+				defined('SECURITY_UPLOAD_DIR') ? SECURITY_UPLOAD_DIR : '',
+				defined('APP_DIR') ? APP_DIR . DIRECTORY_SEPARATOR . 'Uploads' : '',
+			);
+		}
+
+		$real_norm = rtrim(str_replace('\\', '/', $real), '/');
+
+		foreach ($roots as $root) {
+			if (empty($root)) {
+				continue;
+			}
+			$root_real = realpath($root);
+			if ($root_real === false) {
+				continue;
+			}
+			$root_norm = rtrim(str_replace('\\', '/', $root_real), '/');
+			if ($root_norm === '') {
+				continue;
+			}
+			if ($real_norm === $root_norm || strpos($real_norm, $root_norm . '/') === 0) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+}
+
 //文件下载
 if(!function_exists('forceDownload')) {
 	function forceDownload($file, $file_name = '')
 	{
 		$file_name = $file_name == '' ? basename($file) : $file_name;
 		if ((isset($file)) && (file_exists($file))) {
+			if (!isUploadPath($file)) {
+				qs_exit('资源不存在');
+			}
 			header("Content-type: application/force-download");
 			header('Content-Disposition: inline; filename="' . $file_name . '"');
 			header("Content-Transfer-Encoding: Binary");
