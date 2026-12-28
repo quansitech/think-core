@@ -24,14 +24,19 @@ namespace Think\Session\Driver;
  *   SESSION_REDIS_PASSWORD（或 SESSION_REDIS_AUTH）/ SESSION_REDIS_DB /
  *   SESSION_REDIS_PREFIX / SESSION_REDIS_TIMEOUT / SESSION_REDIS_TTL。
  *
- * 数据格式：原样保存 PHP session 引擎传入的序列化字符串（默认 php_serialize），
- * 与原生 files 驱动逐字节兼容；同一 session id 在两种驱动下可互读。
+ * 数据格式：原样保存 PHP session 引擎传入的序列化字符串（取决于
+ * session.serialize_handler，PHP 默认 php），与原生 files 驱动逐字节兼容；
+ * 同一 session id 在两种驱动下可互读。
  * Cookie 名与生命周期仍由 session() 的既有逻辑（SESSION_OPTIONS 的
  * name/expire 等）决定，不受本驱动影响。
  * 过期语义：每次 write 以 SETEX 按 TTL 刷新过期时间；到期键由 Redis 自身
  * 淘汰，gc() 为 no-op 返回 true（与 Memcache 驱动一致）。
  * 失败语义：ext-redis 不可用或连不上 Redis 时 open() 返回 false 并写
  * error_log，session_start 明确失败；不静默回落到 files，避免多机数据分叉。
+ * 运维监控：运行期 read()/write() 失败（返回空串/false）同样写 error_log
+ * （[ThinkSessionRedis] read failed / write failed），启用清单须对这两类
+ * 日志告警；配置 ACL 用户名走 auth(array(user, password))，需 phpredis
+ * >= 5.3.0，低版本 open() 失败（fail-loud）。
  */
 class Redis {
     protected $lifeTime    = 1440;
@@ -138,16 +143,16 @@ class Redis {
      * @return mixed
      */
     protected function createClient() {
+        if (!extension_loaded('redis') && !class_exists('Redis')) {
+            error_log('[ThinkSessionRedis] ext-redis is not available, cannot start redis session');
+            return null;
+        }
         return new \Redis;
     }
 
     protected function ensureHandle() {
         if ($this->handle) {
             return true;
-        }
-        if (!extension_loaded('redis') && !class_exists('Redis')) {
-            error_log('[ThinkSessionRedis] ext-redis is not available, cannot start redis session');
-            return false;
         }
         if (empty($this->config)) {
             $this->resolveConfig();
@@ -156,6 +161,9 @@ class Redis {
         $cfg = $this->config;
         try {
             $this->handle = $this->createClient();
+            if (!$this->handle) {
+                return false;
+            }
             $ok = $this->handle->connect($cfg['host'], $cfg['port'], $cfg['timeout']);
             if (!$ok) {
                 error_log('[ThinkSessionRedis] connect failed: ' . $cfg['host'] . ':' . $cfg['port']);
