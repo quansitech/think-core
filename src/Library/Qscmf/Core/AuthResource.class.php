@@ -12,6 +12,10 @@ class AuthResource{
 
         $file_path = normalizeRelativePath(WWW_DIR . '/' . $config['rootPath'] . $file_ent['file']);
 
+        if (!isUploadPath($file_path)) {
+            return '';
+        }
+
         $data = [];
         $data['file_path'] = $file_path;
 
