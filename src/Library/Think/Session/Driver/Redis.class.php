@@ -37,6 +37,11 @@ namespace Think\Session\Driver;
  * （[ThinkSessionRedis] read failed / write failed），启用清单须对这两类
  * 日志告警；配置 ACL 用户名走 auth(array(user, password))，需 phpredis
  * >= 5.3.0，低版本 open() 失败（fail-loud）。
+ * 并发语义：本驱动不加会话锁（不做 flock），同一 session id 的并发请求读到同一
+ * 快照，后写者以整份数据覆盖先写者（last-write-wins）。仓内 Memcache/Db 自定义
+ * 驱动同样无会话锁；与原生 files 驱动的 flock 语义不同，启用时须知同 session
+ * 高频并发写会互相覆盖。read() 运行期失败时 write() 跳过写入并返回 true，
+ * 避免空负载覆盖已有会话。
  */
 class Redis {
     protected $lifeTime    = 1440;
@@ -44,6 +49,7 @@ class Redis {
     protected $handle      = null;
     protected $prefix      = 'sess:';
     protected $config      = array();
+    protected $readFailed  = false;
 
     /**
      * 打开Session
@@ -55,6 +61,7 @@ class Redis {
         $this->sessionName = $sessName;
         $this->resolveConfig();
         $this->lifeTime = $this->resolveTtl();
+        $this->readFailed = false;
         return $this->ensureHandle();
     }
 
@@ -82,14 +89,17 @@ class Redis {
      */
     public function read($sessID) {
         if (!$this->ensureHandle()) {
+            $this->readFailed = true;
             return '';
         }
         try {
             $data = $this->handle->get($this->prefix . $sessID);
         } catch (\Throwable $e) {
+            $this->readFailed = true;
             error_log('[ThinkSessionRedis] read failed: ' . $e->getMessage());
             return '';
         }
+        $this->readFailed = false;
         return false === $data || null === $data ? '' : (string)$data;
     }
 
@@ -100,6 +110,10 @@ class Redis {
      * @param String $sessData
      */
     public function write($sessID, $sessData) {
+        if ($this->readFailed) {
+            error_log('[ThinkSessionRedis] write skipped after read failure, existing session data preserved');
+            return true;
+        }
         if (!$this->ensureHandle()) {
             return false;
         }
@@ -122,6 +136,7 @@ class Redis {
         }
         try {
             $this->handle->del($this->prefix . $sessID);
+            $this->readFailed = false;
             return true;
         } catch (\Throwable $e) {
             error_log('[ThinkSessionRedis] destroy failed: ' . $e->getMessage());
