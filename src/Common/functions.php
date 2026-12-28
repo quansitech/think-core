@@ -158,12 +158,17 @@ function getToken($request_uri = '', $is_ajax = null){
             }
         }
     }
-    if(isset($_SESSION[$tokenName][$tokenKey])) {// 相同页面不重复生成session
+    // 令牌上限可配置（默认 32）；非法（非数字）或非正值兜底为 32
+    $tokenMax = C('TOKEN_MAX',null,32);
+    $tokenMax = (is_numeric($tokenMax) && (int)$tokenMax > 0) ? (int)$tokenMax : 32;
+    if(isset($_SESSION[$tokenName][$tokenKey])) {// 相同页面不重复生成session，命中时把条目移到末尾（LRU）
         $tokenValue = $_SESSION[$tokenName][$tokenKey];
+        unset($_SESSION[$tokenName][$tokenKey]);
+        $_SESSION[$tokenName][$tokenKey] = $tokenValue;
     }else{
         $tokenValue = is_callable($tokenType) ? $tokenType(microtime(true)) : md5(microtime(true));
         $_SESSION[$tokenName][$tokenKey]   =  $tokenValue;
-        while(count($_SESSION[$tokenName]) > 32){
+        while(count($_SESSION[$tokenName]) > $tokenMax){
             foreach(array_keys($_SESSION[$tokenName]) as $oldestKey){
                 unset($_SESSION[$tokenName][$oldestKey]);
                 break;
