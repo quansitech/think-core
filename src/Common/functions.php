@@ -164,7 +164,10 @@ function getToken($request_uri = '', $is_ajax = null){
         $tokenValue = is_callable($tokenType) ? $tokenType(microtime(true)) : md5(microtime(true));
         $_SESSION[$tokenName][$tokenKey]   =  $tokenValue;
         while(count($_SESSION[$tokenName]) > 32){
-            array_shift($_SESSION[$tokenName]);
+            foreach(array_keys($_SESSION[$tokenName]) as $oldestKey){
+                unset($_SESSION[$tokenName][$oldestKey]);
+                break;
+            }
         }
         if($is_ajax && C('TOKEN_RESET',null,true))
             header($tokenName.': '.$tokenKey.'_'.$tokenValue); //ajax需要获得这个header并替换页面中meta中的token值
