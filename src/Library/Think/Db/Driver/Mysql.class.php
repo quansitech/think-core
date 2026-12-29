@@ -19,6 +19,15 @@ use PDO;
 class Mysql extends Driver{
 
     /**
+     * MySQL 驱动：基类构造时据此注入 MYSQL_ATTR_MULTI_STATEMENTS=false（pdo_mysql 未加载时不注入）
+     * @access protected
+     * @return bool
+     */
+    protected function isMysqlDriver(){
+        return true;
+    }
+
+    /**
      * 解析pdo连接的dsn信息
      * @access public
      * @param array $config 连接信息

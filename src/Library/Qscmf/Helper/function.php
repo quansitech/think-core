@@ -272,7 +272,8 @@ if(!function_exists('filterSiteConfig')) {
         }
 
         $hardDenyPrefix = array('TMPL_', 'DB_', 'UPLOAD_TYPE_', 'LOAD_EXT_', 'TAGLIB_');
-        $hardDenyKeys   = array('AUTOLOAD_NAMESPACE', 'DEFAULT_FILTER', 'VAR_FILTERS');
+        // SITE_CONFIG_ALLOW_OVERRIDE 自己也硬禁：否则 qs_config 写一行就能让下一次 readerSiteConfig() 放开第 2 层
+        $hardDenyKeys   = array('AUTOLOAD_NAMESPACE', 'DEFAULT_FILTER', 'VAR_FILTERS', 'SITE_CONFIG_ALLOW_OVERRIDE');
 
         $defined       = C();                                                 // 此刻 C() 里就是 convention + config.php 两层
         $allowOverride = C('SITE_CONFIG_ALLOW_OVERRIDE');
