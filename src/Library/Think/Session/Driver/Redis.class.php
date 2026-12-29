@@ -35,8 +35,10 @@ namespace Think\Session\Driver;
  * error_log，session_start 明确失败；不静默回落到 files，避免多机数据分叉。
  * 运维监控：运行期 read()/write() 失败（返回空串/false）同样写 error_log
  * （[ThinkSessionRedis] read failed / write failed），启用清单须对这两类
- * 日志告警；配置 ACL 用户名走 auth(array(user, password))，需 phpredis
- * >= 5.3.0，低版本 open() 失败（fail-loud）。
+ * 日志告警；read 失败后同请求 write() 跳过写入时另记
+ * [ThinkSessionRedis] write skipped after read failure, existing session data preserved
+ * （返回 true、既有会话保留），该日志行一并纳入告警；配置 ACL 用户名走
+ * auth(array(user, password))，需 phpredis >= 5.3.0，低版本 open() 失败（fail-loud）。
  * 并发语义：本驱动不加会话锁（不做 flock），同一 session id 的并发请求读到同一
  * 快照，后写者以整份数据覆盖先写者（last-write-wins）。仓内 Memcache/Db 自定义
  * 驱动同样无会话锁；与原生 files 驱动的 flock 语义不同，启用时须知同 session
