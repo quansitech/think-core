@@ -47,9 +47,14 @@ class ContentReplaceBehavior {
         // 触发处硬性拒绝：含 PHP/ASP 脚本标签的替换值会被直接写进渲染输出，不管来源是 config.php 还是 qs_config 都不放过
         if(is_array(C('TMPL_PARSE_STRING')) ){
             foreach(C('TMPL_PARSE_STRING') as $tplKey => $tplVal){
-                if(!is_string($tplVal) || strpos($tplVal, '<?') === false && strpos($tplVal, '<%') === false){
-                    $replace[$tplKey] = $tplVal;
+                // 非字符串值不进 str_replace（数组会被转成 "Array" 并报 Warning）；含脚本标签的拒绝
+                if(!is_string($tplVal)){
+                    continue;
                 }
+                if(strpos($tplVal, '<?') !== false || strpos($tplVal, '<%') !== false){
+                    continue;
+                }
+                $replace[$tplKey] = $tplVal;
             }
         }
         $content = str_replace(array_keys($replace),array_values($replace),$content);
