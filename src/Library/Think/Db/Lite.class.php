@@ -67,6 +67,8 @@ class Lite {
         PDO::ATTR_ERRMODE           =>  PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_ORACLE_NULLS      =>  PDO::NULL_NATURAL,
         PDO::ATTR_STRINGIFY_FETCHES =>  false,
+        // 默认禁用多语句执行，防御堆叠注入；业务显式传入 true 可覆盖
+        PDO::MYSQL_ATTR_MULTI_STATEMENTS => false,
     );
 
     /**
@@ -78,7 +80,7 @@ class Lite {
         if(!empty($config)) {
             $this->config           =   array_merge($this->config,$config);
             if(is_array($this->config['params'])){
-                $this->options  +=   $this->config['params'];
+                $this->options  =   $this->config['params'] + $this->options;
             }
         }
     }
