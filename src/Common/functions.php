@@ -123,13 +123,57 @@ function getToken($request_uri = '', $is_ajax = null){
         $tokenKey = $request_uri;
     }
     else{
-        $tokenKey   =  md5($_SERVER['REQUEST_URI']);
+        // 无参默认路径：仅以模块/控制器/动作标识页面，避免 query、路径参数及大小写差异使 __hash__ 无界增长
+        if(defined('MODULE_NAME') && defined('CONTROLLER_NAME') && defined('ACTION_NAME')
+            && '' !== (string)MODULE_NAME && '' !== (string)CONTROLLER_NAME && '' !== (string)ACTION_NAME){
+            $tokenKey = md5(strtolower(MODULE_NAME.'/'.CONTROLLER_NAME.'/'.ACTION_NAME));
+        }else{
+            $path = isset($_SERVER['PATH_INFO']) && '' !== (string)$_SERVER['PATH_INFO']
+                ? (string)$_SERVER['PATH_INFO'] : (string)(isset($_SERVER['REQUEST_URI']) ? $_SERVER['REQUEST_URI'] : '');
+            $path = parse_url($path, PHP_URL_PATH);
+            if(!is_string($path)){
+                $path = '';
+            }
+            $segments = array();
+            foreach(explode('/', $path) as $segment){
+                if('' === $segment){
+                    continue;
+                }
+                $segments[] = $segment;
+            }
+            if(isset($segments[0]) && 'index.php' === strtolower($segments[0])){
+                array_shift($segments);
+            }
+            $segments = array_map('strtolower', $segments);
+            if(count($segments) >= 3){
+                $segments = array_slice($segments, 0, 3);
+                $segments[2] = preg_replace('/\.html$/', '', $segments[2]);
+                $tokenKey = md5(implode('/', $segments));
+            }else{
+                if(!empty($segments)){
+                    $last = count($segments) - 1;
+                    $segments[$last] = preg_replace('/\.html$/', '', $segments[$last]);
+                }
+                $tokenKey = md5(implode('/', $segments));
+            }
+        }
     }
-    if(isset($_SESSION[$tokenName][$tokenKey])) {// 相同页面不重复生成session
+    // 令牌上限可配置（默认 32）；非法（非数字）或非正值兜底为 32
+    $tokenMax = C('TOKEN_MAX',null,32);
+    $tokenMax = (is_numeric($tokenMax) && (int)$tokenMax > 0) ? (int)$tokenMax : 32;
+    if(isset($_SESSION[$tokenName][$tokenKey])) {// 相同页面不重复生成session，命中时把条目移到末尾（LRU）
         $tokenValue = $_SESSION[$tokenName][$tokenKey];
+        unset($_SESSION[$tokenName][$tokenKey]);
+        $_SESSION[$tokenName][$tokenKey] = $tokenValue;
     }else{
         $tokenValue = is_callable($tokenType) ? $tokenType(microtime(true)) : md5(microtime(true));
         $_SESSION[$tokenName][$tokenKey]   =  $tokenValue;
+        while(count($_SESSION[$tokenName]) > $tokenMax){
+            foreach(array_keys($_SESSION[$tokenName]) as $oldestKey){
+                unset($_SESSION[$tokenName][$oldestKey]);
+                break;
+            }
+        }
         if($is_ajax && C('TOKEN_RESET',null,true))
             header($tokenName.': '.$tokenKey.'_'.$tokenValue); //ajax需要获得这个header并替换页面中meta中的token值
     }
