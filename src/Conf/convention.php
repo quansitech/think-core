@@ -69,6 +69,7 @@ return  array(
     'DB_RW_SEPARATE'        =>  false,       // 数据库读写是否分离 主从式有效
     'DB_MASTER_NUM'         =>  1, // 读写分离后 主服务器数量
     'DB_SLAVE_NO'           =>  '', // 指定从服务器序号
+    'SQL_ORDER_STRICT'      =>  true, // 是否对 order/group/having 表达式做安全校验，防 SQL 注入（除非应急，否则不要关闭）
 
     /* 数据缓存设置 */
     'DATA_CACHE_TIME'       =>  0,      // 数据缓存有效期 0表示永久缓存

@@ -695,6 +695,14 @@ abstract class Driver {
      * @return string
      */
     protected function parseOrder($order) {
+        // SQLRaw 为开发者显式声明的可信表达式，跳过安全校验
+        if($order instanceof SQLRaw) {
+            $order = (string)$order;
+            return !empty($order)?  ' ORDER BY '.$order:'';
+        }
+        if(C('SQL_ORDER_STRICT', null, true)) {
+            OrderGuard::checkOrder($order);
+        }
         if(is_array($order)) {
             $array   =  array();
             foreach ($order as $key=>$val){
@@ -716,6 +724,13 @@ abstract class Driver {
      * @return string
      */
     protected function parseGroup($group) {
+        if($group instanceof SQLRaw) {
+            $group = (string)$group;
+            return !empty($group)? ' GROUP BY '.$group:'';
+        }
+        if(C('SQL_ORDER_STRICT', null, true)) {
+            OrderGuard::checkGroup($group);
+        }
         return !empty($group)? ' GROUP BY '.$group:'';
     }
 
@@ -726,6 +741,13 @@ abstract class Driver {
      * @return string
      */
     protected function parseHaving($having) {
+        if($having instanceof SQLRaw) {
+            $having = (string)$having;
+            return  !empty($having)?   ' HAVING '.$having:'';
+        }
+        if(C('SQL_ORDER_STRICT', null, true)) {
+            OrderGuard::checkHaving($having);
+        }
         return  !empty($having)?   ' HAVING '.$having:'';
     }
 

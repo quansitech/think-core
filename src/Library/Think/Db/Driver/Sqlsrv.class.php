@@ -94,6 +94,13 @@ class Sqlsrv extends Driver{
      * @return string
      */
     protected function parseOrder($order) {
+        if($order instanceof \Think\Db\SQLRaw) {
+            $order = (string)$order;
+            return !empty($order)?  ' ORDER BY '.$order:' ORDER BY rand()';
+        }
+        if(C('SQL_ORDER_STRICT', null, true)) {
+            \Think\Db\OrderGuard::checkOrder($order);
+        }
         return !empty($order)?  ' ORDER BY '.$order:' ORDER BY rand()';
     }
 
