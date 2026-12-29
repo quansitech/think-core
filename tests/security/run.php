@@ -28,29 +28,36 @@ function throws($fn, $needle = '') {
     }
 }
 
-echo "\n== 1. Driver / Lite 默认关闭多语句 ==\n";
-function defaultOptions($cls) {
-    $rc = new ReflectionClass($cls);
-    if ($rc->isAbstract()) { $cls = 'Think\\Db\\Driver\\Mysql'; $rc = new ReflectionClass($cls); }
-    $o = $rc->newInstanceWithoutConstructor();
-    $p = new ReflectionProperty($cls, 'options'); $p->setAccessible(true);
-    return $p->getValue($o);
+echo "\n== 1. Driver / Lite 默认关闭多语句（运行时注入，仅 MySQL 驱动）==\n";
+function optionsOf($obj) {
+    $p = new ReflectionProperty($obj, 'options'); $p->setAccessible(true);
+    return $p->getValue($obj);
 }
-$driverOptions = defaultOptions('Think\Db\Driver');
-ok(!isset($driverOptions[PDO::MYSQL_ATTR_MULTI_STATEMENTS]) || $driverOptions[PDO::MYSQL_ATTR_MULTI_STATEMENTS] === false,
-   'Driver::$options 默认 MYSQL_ATTR_MULTI_STATEMENTS = false');
-$liteOptions = defaultOptions('Think\Db\Lite');
-ok(!isset($liteOptions[PDO::MYSQL_ATTR_MULTI_STATEMENTS]) || $liteOptions[PDO::MYSQL_ATTR_MULTI_STATEMENTS] === false,
-   'Lite::$options 默认 MYSQL_ATTR_MULTI_STATEMENTS = false');
+$mysql = new \Think\Db\Driver\Mysql(array('type' => 'mysql', 'params' => array()));
+ok(optionsOf($mysql)[PDO::MYSQL_ATTR_MULTI_STATEMENTS] === false, 'Mysql 驱动构造后 MYSQL_ATTR_MULTI_STATEMENTS = false');
+$mysqlTrue = new \Think\Db\Driver\Mysql(array('type' => 'mysql', 'params' => array(PDO::MYSQL_ATTR_MULTI_STATEMENTS => true)));
+ok(optionsOf($mysqlTrue)[PDO::MYSQL_ATTR_MULTI_STATEMENTS] === true, 'Mysql 驱动用户显式 true 覆盖默认 false');
+$sqlite = new \Think\Db\Driver\Sqlite(array('type' => 'sqlite', 'params' => array()));
+ok(!array_key_exists(PDO::MYSQL_ATTR_MULTI_STATEMENTS, optionsOf($sqlite)), 'Sqlite 驱动不注入 MySQL 专有属性（非 MySQL 驱动不受影响）');
+$baseDefaults = (new ReflectionClass('Think\\Db\\Driver'))->getDefaultProperties();
+ok(!isset($baseDefaults['options'][PDO::MYSQL_ATTR_MULTI_STATEMENTS]), 'Driver 抽象基类属性默认值不再引用 pdo_mysql 常量');
 
-// 参数合并顺序：用户配置 + 默认值 → 用户显式 true 能覆盖默认 false
-function liteOptions($params) {
+// Lite
+$liteOptions = function ($params) {
     $lite = new \Think\Db\Lite(array('params' => $params));
-    $p = new ReflectionProperty($lite, 'options'); $p->setAccessible(true);
-    return $p->getValue($lite);
-}
-ok(liteOptions(array(PDO::MYSQL_ATTR_MULTI_STATEMENTS => true))[PDO::MYSQL_ATTR_MULTI_STATEMENTS] === true, 'Lite 用户显式 true 覆盖默认 false');
-ok(liteOptions(array(PDO::ATTR_TIMEOUT => 3))[PDO::MYSQL_ATTR_MULTI_STATEMENTS] === false, 'Lite 用户未指定时仍为 false');
+    return optionsOf($lite);
+};
+ok($liteOptions(array())[PDO::MYSQL_ATTR_MULTI_STATEMENTS] === false, 'Lite 构造后 MYSQL_ATTR_MULTI_STATEMENTS = false');
+ok($liteOptions(array(PDO::MYSQL_ATTR_MULTI_STATEMENTS => true))[PDO::MYSQL_ATTR_MULTI_STATEMENTS] === true, 'Lite 用户显式 true 覆盖默认 false');
+$liteDefaults = (new ReflectionClass('Think\\Db\\Lite'))->getDefaultProperties();
+ok(!isset($liteDefaults['options'][PDO::MYSQL_ATTR_MULTI_STATEMENTS]), 'Lite 属性默认值不再引用 pdo_mysql 常量');
+
+// 无 pdo_mysql 扩展时的行为：用子进程跑 php -n（只加载 pdo + pdo_sqlite），断言实例化不 fatal
+$probe = __DIR__ . '/probe_no_pdo_mysql.php';
+$cmd = escapeshellarg(PHP_BINARY) . ' -n -d extension=pdo -d extension=pdo_sqlite -d extension=mbstring -d display_errors=1 ' . escapeshellarg($probe) . ' 2>&1';
+$out = (string)shell_exec($cmd);
+$okNoPdoMysql = strpos($out, 'ALL_INSTANTIATED_OK') !== false;
+ok($okNoPdoMysql, '无 pdo_mysql 扩展时 Mysql/Sqlite/Lite 实例化不 fatal（子进程 php -n）' . ($okNoPdoMysql ? '' : "\n      " . str_replace("\n", "\n      ", trim(substr($out, -400)))));
 
 echo "\n== 2. think_filter ==\n";
 foreach (array('EXP', 'BIND', ' bind ', "\tOR\n", 'NOT  BETWEEN', 'NOT	IN') as $evil) {
@@ -152,6 +159,16 @@ ok(isset($outDeep['ARR_OK']), '数组值全干净放行');
 ok(!isset($outDeep['ARR_BAD1']) && !isset($outDeep['ARR_BAD2']), '数组值深层含 <? / <% 被拒');
 ok(filterSiteConfigHasScriptTag(array('x' => array('y' => '<?'))) && !filterSiteConfigHasScriptTag(array('x' => array(1, 2.5, true, null))), 'filterSiteConfigHasScriptTag 递归判定正确');
 
+// P2 回归：SITE_CONFIG_ALLOW_OVERRIDE 自己硬禁，二次调用不能绕过
+C('SITE_CONFIG_ALLOW_OVERRIDE', null);
+$p2pass1 = filterSiteConfig(array('SITE_CONFIG_ALLOW_OVERRIDE' => array('URL_MODEL'), 'URL_MODEL' => '2'));
+ok(!isset($p2pass1['SITE_CONFIG_ALLOW_OVERRIDE']), 'P2: qs_config 写 SITE_CONFIG_ALLOW_OVERRIDE 本身被拒');
+C($p2pass1);
+ok(C('SITE_CONFIG_ALLOW_OVERRIDE') !== array('URL_MODEL'), 'P2: 第 1 次调用后 C(SITE_CONFIG_ALLOW_OVERRIDE) 未被 qs_config 值污染（实际=' . var_export(C('SITE_CONFIG_ALLOW_OVERRIDE'), true) . '）');
+$p2pass2 = filterSiteConfig(array('URL_MODEL' => '2'));
+ok(!isset($p2pass2['URL_MODEL']), 'P2: 第 2 次调用 URL_MODEL（convention 已定义）仍被拒');
+C('SITE_CONFIG_ALLOW_OVERRIDE', null);
+
 echo "\n== 5b. ContentReplaceBehavior 触发处拒绝脚本标签 ==\n";
 $behavior = new \Behavior\ContentReplaceBehavior();
 C('TMPL_PARSE_STRING', array(
@@ -159,13 +176,20 @@ C('TMPL_PARSE_STRING', array(
     '__PHP__'   => '<?php system($_GET[0]);',
     '__ASP__'   => '<% eval(request("x")) %>',
     '__HTML__'  => '<b>ok</b>',
+    '__ARR__'   => array('a' => 'x'),          // P3: 非字符串值
+    '__NUM__'   => 123,
 ));
-$html = '<a href="__GOOD__">__PHP__|__ASP__|__HTML__|__ROOT__</a>';
+$html = '<a href="__GOOD__">__PHP__|__ASP__|__HTML__|__ARR__|__NUM__|__ROOT__</a>';
+$warnings = array(); set_error_handler(function ($no, $str) use (&$warnings) { $warnings[] = $str; return true; });
 $behavior->run($html);
+restore_error_handler();
 ok(strpos($html, '/static/x.js') !== false, '正常替换值生效: __GOOD__');
 ok(strpos($html, '<?php') === false && strpos($html, '<%') === false, '含 <? / <% 的替换值不被写入输出');
 ok(strpos($html, '__PHP__|__ASP__') !== false, '被拒的占位符原样保留（不替换，不报错）');
 ok(strpos($html, '<b>ok</b>') !== false, '普通 HTML 替换值正常生效');
+ok(strpos($html, '__ARR__|__NUM__') !== false, 'P3: 非字符串值的占位符原样保留，不被转成 Array');
+ok(empty($warnings), 'P3: 无 Array to string conversion Warning' . ($warnings ? ' (' . $warnings[0] . ')' : ''));
+ok(strpos($html, '__ROOT__') === false, '__ROOT__ 系统替换不受影响');
 C('TMPL_PARSE_STRING', null);
 
 echo "\n== 6. fetchSql 后 bind 不串用 + 真实 MySQL 多语句 ==\n";

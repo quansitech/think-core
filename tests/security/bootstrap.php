@@ -33,7 +33,8 @@ define('__CONTROLLER__', '');
 if (!function_exists('injecCdntUrl')) { function injecCdntUrl() { return ''; } }
 $GLOBALS['_beginTime'] = microtime(true);
 if (MEMORY_LIMIT_ON) $GLOBALS['_startUseMems'] = memory_get_usage();
-define('RUNTIME_PATH', __DIR__ . '/tmp_runtime/');
+// 运行时目录放系统临时目录，不污染仓库工作区
+define('RUNTIME_PATH', rtrim(sys_get_temp_dir(), '/\\') . '/think-core-security-tests/');
 define('LOG_PATH', RUNTIME_PATH);
 define('TEMP_PATH', RUNTIME_PATH);
 define('CACHE_PATH', RUNTIME_PATH);

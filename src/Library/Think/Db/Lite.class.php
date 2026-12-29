@@ -67,8 +67,6 @@ class Lite {
         PDO::ATTR_ERRMODE           =>  PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_ORACLE_NULLS      =>  PDO::NULL_NATURAL,
         PDO::ATTR_STRINGIFY_FETCHES =>  false,
-        // 默认禁用多语句执行，防御堆叠注入；业务显式传入 true 可覆盖
-        PDO::MYSQL_ATTR_MULTI_STATEMENTS => false,
     );
 
     /**
@@ -82,6 +80,11 @@ class Lite {
             if(is_array($this->config['params'])){
                 $this->options  =   $this->config['params'] + $this->options;
             }
+        }
+        // 默认禁用多语句执行，防御堆叠注入。Lite 只支持原生 SQL，业务确需多语句时 params 显式传 true 覆盖。
+        // 常量是 pdo_mysql 扩展的，未加载时不注入（避免属性求值 fatal）。
+        if(defined('PDO::MYSQL_ATTR_MULTI_STATEMENTS') && !array_key_exists(PDO::MYSQL_ATTR_MULTI_STATEMENTS, $this->options)){
+            $this->options[PDO::MYSQL_ATTR_MULTI_STATEMENTS] = false;
         }
     }
 
