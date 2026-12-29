@@ -1881,6 +1881,17 @@ class Model {
     }
 
     /**
+     * 指定排序表达式（开发者自行确保表达式安全，框架不做安全校验）
+     * @access public
+     * @param string $order 排序表达式
+     * @return Model
+     */
+    public function orderRaw($order){
+        $this->options['order'] = $order instanceof SQLRaw ? $order : new SQLRaw($order);
+        return $this;
+    }
+
+    /**
      * 指定查询条件 支持安全过滤
      * @access public
      * @param mixed $where 条件表达式

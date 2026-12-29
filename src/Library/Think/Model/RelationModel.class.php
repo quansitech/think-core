@@ -196,6 +196,11 @@ class RelationModel extends Model {
                                     $sql   .= ' AND '.$val['condition'];
                                 }
                                 if(!empty($mappingOrder)) {
+                                    if($mappingOrder instanceof \Think\Db\SQLRaw) {
+                                        $mappingOrder = (string)$mappingOrder;
+                                    } elseif(C('SQL_ORDER_STRICT', null, true)) {
+                                        \Think\Db\OrderGuard::checkOrder($mappingOrder);
+                                    }
                                     $sql .= ' ORDER BY '.$mappingOrder;
                                 }
                                 if(!empty($mappingLimit)) {
