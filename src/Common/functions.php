@@ -1772,8 +1772,8 @@ function send_http_status($code) {
 function think_filter(&$value){
 	// TODO 其他安全过滤
 
-	// 过滤查询特殊字符
-    if(preg_match('/^(EXP|NEQ|GT|EGT|LT|ELT|OR|XOR|LIKE|NOTLIKE|NOT BETWEEN|NOTBETWEEN|BETWEEN|NOTIN|NOT IN|IN)$/i',$value)){
+	// 过滤查询特殊字符（补齐 BIND 与首尾空白绕过）
+    if(is_string($value) && preg_match('/^\s*(EXP|NEQ|GT|EGT|LT|ELT|OR|XOR|LIKE|NOTLIKE|NOT\s+BETWEEN|NOTBETWEEN|BETWEEN|NOTIN|NOT\s+IN|IN|BIND)\s*$/i',$value)){
         $value .= ' ';
     }
 }

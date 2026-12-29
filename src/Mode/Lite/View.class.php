@@ -144,8 +144,14 @@ class View {
             '__PUBLIC__'    =>  __ROOT__.'/Public',// 站点公共目录
         );
         // 允许用户自定义模板的字符串替换
-        if(is_array(C('TMPL_PARSE_STRING')) )
-            $replace =  array_merge($replace,C('TMPL_PARSE_STRING'));
+        // 触发处硬性拒绝：含 PHP/ASP 脚本标签的替换值会被直接写进渲染输出，不管来源是 config.php 还是 qs_config 都不放过
+        if(is_array(C('TMPL_PARSE_STRING')) ){
+            foreach(C('TMPL_PARSE_STRING') as $tplKey => $tplVal){
+                if(!is_string($tplVal) || strpos($tplVal, '<?') === false && strpos($tplVal, '<%') === false){
+                    $replace[$tplKey] = $tplVal;
+                }
+            }
+        }
         $content = str_replace(array_keys($replace),array_values($replace),$content);
         // 输出模板文件
         return $content;
