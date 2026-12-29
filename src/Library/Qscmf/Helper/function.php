@@ -246,6 +246,91 @@ if(!function_exists('isTesting')){
     }
 }
 
+if(!function_exists('filterSiteConfig')) {
+    /**
+     * 过滤 qs_config 表读出的站点配置。
+     *
+     * 三层防线，按优先级：
+     *  1. 硬禁组（不管项目有没有定义都禁止）：前缀 TMPL_ / DB_ / UPLOAD_TYPE_ / LOAD_EXT_ / TAGLIB_ ，
+     *     以及 AUTOLOAD_NAMESPACE / DEFAULT_FILTER / VAR_FILTERS。SITE_CONFIG_ALLOW_OVERRIDE 对这组无效。
+     *  2. 已定义键：框架惯例配置与宿主 config.php 已定义的键，qs_config 不得覆盖（可用 SITE_CONFIG_ALLOW_OVERRIDE 放开）。
+     *     否则后台改一行配置就能把 DB_HOST / TMPL_PARSE_STRING / AUTOLOAD_NAMESPACE 换成攻击者的值。
+     *  3. 值检查（递归进数组）：任何一层含 PHP/ASP 脚本标签（<? 、<%）的一律拒绝。
+     *
+     * 这里是读侧兜底；根因靠关闭多语句 + OrderGuard，触发处靠 ContentReplaceBehavior 拒绝脚本标签，
+     * 写侧限制（name 只能是表里已有键）在宿主 ConfigModel 里做。
+     * 被拒的键只写日志，不中断请求。
+     *
+     * @access public
+     * @param array $site_config ConfigModel::lists() 的结果
+     * @return array 过滤后的配置
+     */
+    function filterSiteConfig($site_config)
+    {
+        if(!is_array($site_config) || empty($site_config)){
+            return is_array($site_config) ? $site_config : array();
+        }
+
+        $hardDenyPrefix = array('TMPL_', 'DB_', 'UPLOAD_TYPE_', 'LOAD_EXT_', 'TAGLIB_');
+        $hardDenyKeys   = array('AUTOLOAD_NAMESPACE', 'DEFAULT_FILTER', 'VAR_FILTERS');
+
+        $defined       = C();                                                 // 此刻 C() 里就是 convention + config.php 两层
+        $allowOverride = C('SITE_CONFIG_ALLOW_OVERRIDE');
+        $allowOverride = is_array($allowOverride) ? array_map('strtoupper', $allowOverride) : array();
+
+        $safe = array();
+        foreach($site_config as $key => $value){
+            $upper = strtoupper(trim((string)$key));
+            if($upper === ''){
+                continue;
+            }
+            // 1. 硬禁组：不能被 ALLOW_OVERRIDE 放开
+            $hardDenied = in_array($upper, $hardDenyKeys, true);
+            foreach($hardDenyPrefix as $prefix){
+                if(strpos($upper, $prefix) === 0){ $hardDenied = true; break; }
+            }
+            if($hardDenied){
+                if(C('LOG_RECORD')){ \Think\Log::write('qs_config 拒绝框架保留键: ' . $upper, \Think\Log::WARN); }
+                continue;
+            }
+            // 2. 已定义键：项目配置里有的，不许 qs_config 覆盖
+            if(isset($defined[$upper]) && !in_array($upper, $allowOverride, true)){
+                if(C('LOG_RECORD')){ \Think\Log::write('qs_config 拒绝覆盖框架/项目配置键: ' . $upper, \Think\Log::WARN); }
+                continue;
+            }
+            // 3. 值检查：递归进数组
+            if(filterSiteConfigHasScriptTag($value)){
+                if(C('LOG_RECORD')){ \Think\Log::write('qs_config 拒绝含脚本标签的值: ' . $upper, \Think\Log::WARN); }
+                continue;
+            }
+            $safe[$key] = $value;
+        }
+        return $safe;
+    }
+
+    /**
+     * 递归检查配置值里是否含 PHP/ASP 脚本标签
+     * @access public
+     * @param mixed $value
+     * @return bool
+     */
+    function filterSiteConfigHasScriptTag($value)
+    {
+        if(is_array($value)){
+            foreach($value as $v){
+                if(filterSiteConfigHasScriptTag($v)){
+                    return true;
+                }
+            }
+            return false;
+        }
+        if(!is_string($value)){
+            return false;
+        }
+        return strpos($value, '<?') !== false || strpos($value, '<%') !== false;
+    }
+}
+
 if(!function_exists('readerSiteConfig')) {
     function readerSiteConfig()
     {
@@ -260,7 +345,7 @@ if(!function_exists('readerSiteConfig')) {
             $site_config = D("Config")->lists();
             S('DB_CONFIG_DATA', $site_config);
         }
-        C($site_config); //添加配置
+        C(filterSiteConfig($site_config)); //添加配置（框架/项目已定义的键不被覆盖）
     }
 }
 
