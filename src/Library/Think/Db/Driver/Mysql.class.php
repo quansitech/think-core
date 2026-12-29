@@ -19,6 +19,15 @@ use PDO;
 class Mysql extends Driver{
 
     /**
+     * MySQL 驱动：基类构造时据此注入 MYSQL_ATTR_MULTI_STATEMENTS=false（pdo_mysql 未加载时不注入）
+     * @access protected
+     * @return bool
+     */
+    protected function isMysqlDriver(){
+        return true;
+    }
+
+    /**
      * 解析pdo连接的dsn信息
      * @access public
      * @param array $config 连接信息
@@ -122,14 +131,20 @@ class Mysql extends Driver{
     protected function parseColumn(&$column){
         $column   =  trim($column);
         if(strpos($column, '.')){
-            list($alias, $column) = explode('.', $column, 2);
+            list($alias, $col) = explode('.', $column, 2);
             $alias = trim($alias, '`');
-            $column = trim($column, '`');
-            $column = '`' . $alias . '`.`' . $column . '`';
+            $col = trim($col, '`');
+            if(preg_match('/[`#;\0\r\n\'"]|--|\/\*|\*\//', $alias) === 1 || preg_match('/[`#;\0\r\n\'"]|--|\/\*|\*\//', $col) === 1){
+                E(L('_EXPRESS_ERROR_').':'.$column);
+            }
+            $column = '`' . $alias . '`.`' . $col . '`';
         }
         else{
-            $column = trim($column, '`');
-            $column = '`' . $column . '`';
+            $col = trim($column, '`');
+            if(preg_match('/[`#;\0\r\n\'"]|--|\/\*|\*\//', $col) === 1){
+                E(L('_EXPRESS_ERROR_').':'.$column);
+            }
+            $column = '`' . $col . '`';
         }
         return $column;
     }

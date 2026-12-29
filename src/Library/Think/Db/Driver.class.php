@@ -87,6 +87,21 @@ abstract class Driver {
                 $this->options  =   $this->config['params'] + $this->options;
             }
         }
+        // 默认禁用多语句执行，防御堆叠注入（根因修复）。
+        // 不写在属性默认值里：PDO::MYSQL_ATTR_MULTI_STATEMENTS 是 pdo_mysql 扩展常量，未加载时属性求值会 fatal，
+        // 而本抽象基类被 Sqlite/Pgsql/Sqlsrv 等非 MySQL 驱动继承。只在 MySQL 驱动里注入，且用户 params 显式设了就不覆盖。
+        if($this->isMysqlDriver() && defined('PDO::MYSQL_ATTR_MULTI_STATEMENTS') && !array_key_exists(PDO::MYSQL_ATTR_MULTI_STATEMENTS, $this->options)){
+            $this->options[PDO::MYSQL_ATTR_MULTI_STATEMENTS] = false;
+        }
+    }
+
+    /**
+     * 当前是否 MySQL 驱动（只有 MySQL 才注入 MYSQL_ATTR_* 连接参数）
+     * @access protected
+     * @return bool
+     */
+    protected function isMysqlDriver(){
+        return false;
     }
 
     /**
@@ -153,6 +168,8 @@ abstract class Driver {
             $this->queryStr =   strtr($this->queryStr,array_map(function($val) use($that){ return '\''.$that->escapeString($val).'\''; },$this->bind));
         }
         if($fetchSql){
+            // fetchSql 只拼 SQL 不执行，绑定参数不能留到下一次查询被串用
+            $this->bind = array();
             return $this->queryStr;
         }
         //释放前次的查询结果
@@ -201,6 +218,8 @@ abstract class Driver {
             $this->queryStr =   strtr($this->queryStr,array_map(function($val) use($that){ return '\''.$that->escapeString($val).'\''; },$this->bind));
         }
         if($fetchSql){
+            // fetchSql 只拼 SQL 不执行，绑定参数不能留到下一次查询被串用
+            $this->bind = array();
             return $this->queryStr;
         }
         //释放前次的查询结果
@@ -579,6 +598,10 @@ abstract class Driver {
                         $whereStr .= $key.' '.$this->exp[$exp].' '.$this->parseValue($val[1]);
                     }
                 }elseif('bind' == $exp ){ // 使用表达式
+                    // 占位符名只能是标识符，防止借 :name 拼接注入
+                    if(!is_string($val[1]) || preg_match('/^[a-zA-Z_][a-zA-Z0-9_]*$/', $val[1]) !== 1){
+                        E(L('_EXPRESS_ERROR_').':bind');
+                    }
                     $whereStr .= $key.' = :'.$val[1];
                 }elseif('exp' == $exp ){ // 使用表达式
                     $whereStr .= $key.' '.$val[1];
