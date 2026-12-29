@@ -116,14 +116,20 @@ class Mysql extends Driver{
     protected function parseColumn(&$column){
         $column   =  trim($column);
         if(strpos($column, '.')){
-            list($alias, $column) = explode('.', $column, 2);
+            list($alias, $col) = explode('.', $column, 2);
             $alias = trim($alias, '`');
-            $column = trim($column, '`');
-            $column = '`' . $alias . '`.`' . $column . '`';
+            $col = trim($col, '`');
+            if(preg_match('/[`#;\0\r\n\'"]|--|\/\*|\*\//', $alias) === 1 || preg_match('/[`#;\0\r\n\'"]|--|\/\*|\*\//', $col) === 1){
+                E(L('_EXPRESS_ERROR_').':'.$column);
+            }
+            $column = '`' . $alias . '`.`' . $col . '`';
         }
         else{
-            $column = trim($column, '`');
-            $column = '`' . $column . '`';
+            $col = trim($column, '`');
+            if(preg_match('/[`#;\0\r\n\'"]|--|\/\*|\*\//', $col) === 1){
+                E(L('_EXPRESS_ERROR_').':'.$column);
+            }
+            $column = '`' . $col . '`';
         }
         return $column;
     }

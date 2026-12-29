@@ -68,6 +68,8 @@ abstract class Driver {
         PDO::ATTR_ERRMODE           =>  PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_ORACLE_NULLS      =>  PDO::NULL_NATURAL,
         PDO::ATTR_STRINGIFY_FETCHES =>  false,
+        // 默认禁用多语句执行，防御堆叠注入。业务确需多语句时，在 DB_PARAMS 中显式设为 true（params 用 + 合并，优先级高于此处默认值）
+        PDO::MYSQL_ATTR_MULTI_STATEMENTS => false,
     );
     protected $bind         =   array(); // 参数绑定
 
@@ -153,6 +155,8 @@ abstract class Driver {
             $this->queryStr =   strtr($this->queryStr,array_map(function($val) use($that){ return '\''.$that->escapeString($val).'\''; },$this->bind));
         }
         if($fetchSql){
+            // fetchSql 只拼 SQL 不执行，绑定参数不能留到下一次查询被串用
+            $this->bind = array();
             return $this->queryStr;
         }
         //释放前次的查询结果
@@ -201,6 +205,8 @@ abstract class Driver {
             $this->queryStr =   strtr($this->queryStr,array_map(function($val) use($that){ return '\''.$that->escapeString($val).'\''; },$this->bind));
         }
         if($fetchSql){
+            // fetchSql 只拼 SQL 不执行，绑定参数不能留到下一次查询被串用
+            $this->bind = array();
             return $this->queryStr;
         }
         //释放前次的查询结果
@@ -579,6 +585,10 @@ abstract class Driver {
                         $whereStr .= $key.' '.$this->exp[$exp].' '.$this->parseValue($val[1]);
                     }
                 }elseif('bind' == $exp ){ // 使用表达式
+                    // 占位符名只能是标识符，防止借 :name 拼接注入
+                    if(!is_string($val[1]) || preg_match('/^[a-zA-Z_][a-zA-Z0-9_]*$/', $val[1]) !== 1){
+                        E(L('_EXPRESS_ERROR_').':bind');
+                    }
                     $whereStr .= $key.' = :'.$val[1];
                 }elseif('exp' == $exp ){ // 使用表达式
                     $whereStr .= $key.' '.$val[1];
